@@ -288,7 +288,7 @@ function saveCountry(id, entry) { set(ref(db, "countries/" + id), entry); }
 function listenToData() {
   onValue(ref(db, "countries"), snapshot => {
     allData = snapshot.val() || {};
-    applyColors(); updateStats(); renderDrawer(); renderPulseRings();
+    applyColors(); updateStats(); renderDrawer(); renderPulseRings(); updateGlobeColors();
   });
 }
 
@@ -650,6 +650,7 @@ document.querySelectorAll(".fbtn").forEach(btn => {
     filterStagger = true;
     applyColors();
     filterStagger = false;
+    updateGlobeColors();
   });
 });
 
@@ -870,7 +871,7 @@ function autoSave() {
   };
   allData[selectedId] = { ...(allData[selectedId] || {}), ...entry };
   saveCountry(selectedId, allData[selectedId]);
-  applyColors(); updateStats(); renderDrawer();
+  applyColors(); updateStats(); renderDrawer(); updateGlobeColors();
 }
 
 // ── Pays flottant 3D ──────────────────────────────────────────────────────────
@@ -1597,7 +1598,7 @@ document.getElementById("sort-save").addEventListener("click", () => {
       else { activeFilters.add(f); btn.classList.add("active"); }
       // Sync desktop filter buttons
       document.querySelectorAll(`.fbtn[data-f="${f}"]`).forEach(db => db.classList.toggle("active", activeFilters.has(f)));
-      filterStagger = true; applyColors(); filterStagger = false;
+      filterStagger = true; applyColors(); filterStagger = false; updateGlobeColors();
     });
   });
 
@@ -1656,6 +1657,129 @@ document.getElementById("sort-save").addEventListener("click", () => {
     mThemeBtn.querySelector(".m-icon-moon").style.display = dark ? "" : "none";
   }
 })();
+
+// ── 3D GLOBE ──────────────────────────────────────────────────────────────
+let globeInstance = null;
+let globeReady = false;
+
+function getGlobePolygonColor(feat) {
+  const id = String(feat.id).padStart(3, "0");
+  if (!NAME_MAP[id]) return "rgba(0,0,0,0)";
+  const s = allData[id]?.status || null;
+  const effectiveStatus = s || "todo";
+  if (!activeFilters.has(effectiveStatus)) return "#0a0604";
+  const fills = mapFillDark;
+  return fills[s] || fills.todo;
+}
+
+function getGlobePolygonSideColor(feat) {
+  const id = String(feat.id).padStart(3, "0");
+  if (!NAME_MAP[id]) return "rgba(0,0,0,0)";
+  const s = allData[id]?.status || null;
+  const effectiveStatus = s || "todo";
+  if (!activeFilters.has(effectiveStatus)) return "rgba(10,6,4,0.3)";
+  if (s && s !== "todo") return "rgba(60,30,10,0.5)";
+  return "rgba(40,20,8,0.3)";
+}
+
+function getGlobeLabel(feat) {
+  const id = String(feat.id).padStart(3, "0");
+  const name = NAME_MAP[id];
+  if (!name) return "";
+  const s = allData[id]?.status || "todo";
+  const color = statusColor[s] || statusColor.todo;
+  const label = statusLabel[s] || statusLabel.todo;
+  return `<div style="text-align:center;font-family:Inter,sans-serif;">
+    <div style="font-size:13px;font-weight:600;color:#fff;margin-bottom:3px">${name}</div>
+    <div style="font-size:11px;color:${color}">${label}</div>
+  </div>`;
+}
+
+function initGlobe() {
+  if (globeInstance) return;
+  const container = document.getElementById("globe-container");
+  const w = container.clientWidth || window.innerWidth;
+  const h = container.clientHeight || window.innerHeight;
+
+  globeInstance = Globe()
+    .width(w)
+    .height(h)
+    .backgroundColor("rgba(0,0,0,0)")
+    .showAtmosphere(true)
+    .atmosphereColor("#ff6020")
+    .atmosphereAltitude(0.18)
+    .showGraticules(true)
+    .polygonsData(geoFeatures.filter(f => NAME_MAP[String(f.id).padStart(3, "0")]))
+    .polygonCapColor(getGlobePolygonColor)
+    .polygonSideColor(getGlobePolygonSideColor)
+    .polygonStrokeColor(() => "#1a0c04")
+    .polygonAltitude(feat => {
+      const id = String(feat.id).padStart(3, "0");
+      const s = allData[id]?.status || null;
+      return (s && s !== "todo") ? 0.012 : 0.005;
+    })
+    .polygonLabel(getGlobeLabel)
+    .onPolygonClick(feat => {
+      const id = String(feat.id).padStart(3, "0");
+      const name = NAME_MAP[id];
+      if (name) openPanel(id, name);
+    })
+    .globeMaterial((() => {
+      if (typeof THREE !== "undefined") {
+        return new THREE.MeshPhongMaterial({ color: "#0d0806" });
+      }
+      return undefined;
+    })())
+    (container);
+
+  // Style the globe scene
+  const scene = globeInstance.scene();
+  if (scene) {
+    const light = scene.children.find(c => c.isDirectionalLight);
+    if (light) { light.intensity = 0.7; }
+  }
+
+  globeReady = true;
+
+  window.addEventListener("resize", () => {
+    if (!globeInstance) return;
+    const c = document.getElementById("globe-container");
+    globeInstance.width(c.clientWidth).height(c.clientHeight);
+  });
+}
+
+function updateGlobeColors() {
+  if (!globeInstance || !globeReady) return;
+  globeInstance
+    .polygonCapColor(getGlobePolygonColor)
+    .polygonSideColor(getGlobePolygonSideColor)
+    .polygonAltitude(feat => {
+      const id = String(feat.id).padStart(3, "0");
+      const s = allData[id]?.status || null;
+      return (s && s !== "todo") ? 0.012 : 0.005;
+    });
+}
+
+function toggleViewMode() {
+  const isGlobe = document.body.classList.toggle("globe-mode");
+  const globeIcon = document.getElementById("icon-globe");
+  const flatIcon = document.getElementById("icon-flat");
+  const label = document.querySelector(".view-label");
+
+  if (isGlobe) {
+    if (!globeInstance) initGlobe();
+    else updateGlobeColors();
+    globeIcon.style.display = "none";
+    flatIcon.style.display = "";
+    label.textContent = "2D";
+  } else {
+    globeIcon.style.display = "";
+    flatIcon.style.display = "none";
+    label.textContent = "3D";
+  }
+}
+
+document.getElementById("view-toggle-btn").addEventListener("click", toggleViewMode);
 
 // ── SUGGESTIONS CLAUDE ─────────────────────────────────────────────────────
 const suggestPanel = document.getElementById("suggest-panel");
