@@ -37,14 +37,15 @@ let currentZoomK  = 1;    // niveau de zoom actuel
 let filterStagger = false; // stagger lors du toggle filtre
 
 // Filtres actifs par statut
-const activeFilters = new Set(["todo", "wip", "script", "launched", "done"]);
+const activeFilters = new Set(["todo", "wip", "script", "launched", "done", "filmed"]);
 
 const statusLabel = {
   todo:     "À explorer",
   wip:      "Piste en cours",
   script:   "Artiste choisi",
   launched: "Script lancé",
-  done:     "Prêt à tourner"
+  done:     "Prêt à tourner",
+  filmed:   "Vidéo tournée"
 };
 
 const statusColor = {
@@ -52,7 +53,8 @@ const statusColor = {
   wip:      "#FF6B6B",
   script:   "#FFD166",
   launched: "#4CC9F0",
-  done:     "#3DDC5A"
+  done:     "#3DDC5A",
+  filmed:   "#B07CFF"
 };
 
 // Couleur du trait au survol (version sombre du fill selon statut)
@@ -61,7 +63,8 @@ const mapStroke = {
   wip:      "#c04050",
   script:   "#b89830",
   launched: "#2880a8",
-  done:     "#209048"
+  done:     "#209048",
+  filmed:   "#8050d0"
 };
 
 const mapFill = {
@@ -69,35 +72,40 @@ const mapFill = {
   wip:      "#ffa0a0",
   script:   "#ffe4a8",
   launched: "#98ddf8",
-  done:     "#80e898"
+  done:     "#80e898",
+  filmed:   "#c8a8f8"
 };
 const mapHover = {
   todo:     "#d8c8a8",
   wip:      "#ff8888",
   script:   "#ffd880",
   launched: "#78d0f0",
-  done:     "#60d880"
+  done:     "#60d880",
+  filmed:   "#d8b8ff"
 };
 const mapFillDark = {
   todo:     "#3a2218",
   wip:      "#a03840",
   script:   "#988028",
   launched: "#206898",
-  done:     "#208840"
+  done:     "#208840",
+  filmed:   "#503880"
 };
 const mapHoverDark = {
   todo:     "#4a3020",
   wip:      "#b84850",
   script:   "#a89030",
   launched: "#2878a8",
-  done:     "#28a050"
+  done:     "#28a050",
+  filmed:   "#684898"
 };
 const mapStrokeDark = {
   todo:     "#5a3820",
   wip:      "#e06070",
   script:   "#d0b050",
   launched: "#3898c0",
-  done:     "#30b058"
+  done:     "#30b058",
+  filmed:   "#9868e0"
 };
 
 // Continents pour le drawer
@@ -558,13 +566,15 @@ function updateStats() {
     script:   v.filter(x => x.status === "script").length,
     launched: v.filter(x => x.status === "launched").length,
     done:     v.filter(x => x.status === "done").length,
+    filmed:   v.filter(x => x.status === "filmed").length,
   };
-  const annotated = counts.wip + counts.script + counts.launched + counts.done;
+  const annotated = counts.wip + counts.script + counts.launched + counts.done + counts.filmed;
 
   animateCounter(document.getElementById("cnt-wip"),      counts.wip);
   animateCounter(document.getElementById("cnt-script"),   counts.script);
   animateCounter(document.getElementById("cnt-launched"), counts.launched);
   animateCounter(document.getElementById("cnt-done"),     counts.done);
+  animateCounter(document.getElementById("cnt-filmed"),   counts.filmed);
 
   const lbl = document.getElementById("progress-label");
   if (lbl) lbl.textContent = `${annotated} / ${TOTAL}`;
@@ -572,7 +582,7 @@ function updateStats() {
   const bar = document.getElementById("progress-bar");
   if (bar) {
     bar.innerHTML = [
-      ["wip", counts.wip], ["script", counts.script], ["launched", counts.launched], ["done", counts.done]
+      ["wip", counts.wip], ["script", counts.script], ["launched", counts.launched], ["done", counts.done], ["filmed", counts.filmed]
     ].map(([s, n]) => n > 0
       ? `<span class="pb-${s}" style="width:${n / TOTAL * 100}%"></span>` : ""
     ).join("");
@@ -1160,7 +1170,7 @@ document.getElementById("drawer-close").addEventListener("click", closeDrawer);
 drawerOverlay.addEventListener("click", closeDrawer);
 
 const CONTINENT_ORDER = ["Afrique", "Amér. Nord", "Amér. Sud", "Asie", "Europe", "Océanie", "Autres"];
-const STATUS_ORDER = { done: 0, launched: 1, script: 2, wip: 3, todo: 4 };
+const STATUS_ORDER = { filmed: 0, done: 1, launched: 2, script: 3, wip: 4, todo: 5 };
 
 function renderDrawer() {
   const body = document.getElementById("drawer-body");
@@ -1541,14 +1551,14 @@ document.getElementById("sort-save").addEventListener("click", () => {
     const mlbl = document.getElementById("mobile-progress-label");
     const dlbl = document.getElementById("progress-label");
     if (mlbl && dlbl) mlbl.textContent = dlbl.textContent;
-    ["wip", "script", "launched", "done"].forEach(s => {
+    ["wip", "script", "launched", "done", "filmed"].forEach(s => {
       const src = document.getElementById("cnt-" + s);
       const dst = document.getElementById("mobile-cnt-" + s);
       if (src && dst) dst.textContent = src.textContent;
     });
   }
   // Observe desktop counters for text changes
-  ["cnt-wip", "cnt-script", "cnt-launched", "cnt-done", "progress-label"].forEach(id => {
+  ["cnt-wip", "cnt-script", "cnt-launched", "cnt-done", "cnt-filmed", "progress-label"].forEach(id => {
     const el = document.getElementById(id);
     if (el) new MutationObserver(syncMobileStats).observe(el, { childList: true, characterData: true, subtree: true });
   });
